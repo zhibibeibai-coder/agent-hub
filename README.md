@@ -5,6 +5,9 @@ receptionist-style task entry point, DAG orchestration, worker execution,
 session/checkpoint records, artifacts, worktree isolation, and focused showcase
 checks in one runnable package.
 
+If you are struggling with multi-agent collaboration in your own project, this
+project may be a useful reference point.
+
 This is the first formal local product release, not the final cloud-managed
 agents platform. The package is meant to be usable, inspectable, and honest
 about what is proven today.
