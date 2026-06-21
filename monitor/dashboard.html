@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Hub 鈥?Beehive Monitor</title>
+<style>
+  :root { color-scheme: light }
+  * { margin: 0; padding: 0; box-sizing: border-box }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #f1f5f9; color: #0f172a; padding: 28px 32px;
+    max-width: 1200px; margin: 0 auto;
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 28px;
+  }
+  h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .goal { font-size: 14px; color: #64748b; margin-top: 4px; max-width: 600px; }
+  .status-dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    margin-right: 6px; vertical-align: middle;
+  }
+  .dot-ok { background: #22c55e; box-shadow: 0 0 6px rgba(34,197,94,0.4); }
+  .dot-idle { background: #94a3b8; }
+  .dot-err { background: #ef4444; box-shadow: 0 0 6px rgba(239,68,68,0.4); }
+
+  /* KPI grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+  .kpi-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 18px 20px; transition: box-shadow 0.15s;
+  }
+  .kpi-card:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.06) }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+  .kpi-value { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .kpi-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
+  .kpi-ok { color: #16a34a } .kpi-err { color: #dc2626 } .kpi-warn { color: #d97706 }
+
+  /* Two-column layout */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 24px; }
+
+  /* Cards */
+  .card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    padding: 20px; overflow: hidden;
+  }
+  .card-title {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px;
+    color: #94a3b8; font-weight: 600; margin-bottom: 14px;
+  }
+
+  /* DAG */
+  .mermaid-wrapper { min-height: 100px }
+  .mermaid-wrapper svg { max-width: 100% }
+
+  /* Worker bars */
+  .worker-bar { margin-bottom: 14px; }
+  .worker-name { font-size: 13px; font-weight: 600; margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .worker-name span { font-weight: 400; color: #64748b; font-size: 12px; }
+  .bar-track { height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+  .bar-green { background: #22c55e } .bar-blue { background: #3b82f6 } .bar-amber { background: #f59e0b }
+
+  /* Session tree */
+  #tree-box {
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12px; white-space: pre; overflow-x: auto;
+    line-height: 1.55; background: #f8fafc; padding: 14px; border-radius: 8px;
+    max-height: 300px; overflow-y: auto;
+  }
+
+  /* Footer */
+  footer {
+    text-align: center; font-size: 11px; color: #94a3b8; margin-top: 24px;
+    border-top: 1px solid #e2e8f0; padding-top: 16px;
+  }
+  footer a { color: #3b82f6; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1><span id="dot" class="status-dot dot-idle"></span>Agent Hub Monitor</h1>
+    <div class="goal" id="goal-line">No task running 鈥?execute agent-hub</div>
+  </div>
+  <div style="text-align:right;font-size:12px;color:#94a3b8">
+    <div id="clock">--</div>
+    <div style="margin-top:2px" id="poll-status">polling鈥?/div>
+  </div>
+</header>
+
+<!-- KPI row -->
+<div class="kpi-grid">
+  <div class="kpi-card"><div class="kpi-label">DAG 鑺傜偣</div><div class="kpi-value" id="kpi-nodes">--</div><div class="kpi-sub" id="kpi-nodes-sub"></div></div>
+  <div class="kpi-card"><div class="kpi-label">Pool 浣跨敤</div><div class="kpi-value" id="kpi-pool">--</div><div class="kpi-sub" id="kpi-pool-sub"></div></div>
+  <div class="kpi-card"><div class="kpi-label">浠诲姟璋冨害</div><div class="kpi-value" id="kpi-dispatch">--</div><div class="kpi-sub" id="kpi-dispatch-sub"></div></div>
+  <div class="kpi-card"><div class="kpi-label">Token 娑堣€?/div><div class="kpi-value" id="kpi-tokens">--</div><div class="kpi-sub" id="kpi-tokens-sub"></div></div>
+</div>
+
+<!-- Worker load + DAG -->
+<div class="two-col">
+  <div class="card">
+    <div class="card-title">Worker 璐熻浇</div>
+    <div id="worker-bars"></div>
+    <canvas id="requestChart" style="max-height:160px;margin-top:16px"></canvas>
+  </div>
+  <div class="card">
+    <div class="card-title">DAG 鎷撴墤</div>
+    <div class="mermaid-wrapper">
+      <pre class="mermaid" id="dag-mermaid">graph TD
+    A["Waiting for data..."]
+      </pre>
+    </div>
+  </div>
+</div>
+
+<!-- Session tree -->
+<div class="card" style="margin-bottom:24px">
+  <div class="card-title">Session 璁板繂鏍?/div>
+  <div id="tree-box">No session data 鈥?run agent-hub first</div>
+</div>
+
+<footer>
+  Auto-refresh every 3s &nbsp;路&nbsp;
+  <a href="http://localhost:9090/api/state" target="_blank">Raw JSON</a> &nbsp;路&nbsp;
+  Agent Hub v0.2
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js" integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.10.0/dist/mermaid.min.js" integrity="sha384-PY+AFiXLIHkR5jE4nk0JwPQQmmQlT4mJXFlgeT4jJeuARaBQBK+nSwwxzrPRAtUM" crossorigin="anonymous"></script>
+<script>
+mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: 'base' });
+
+const API = 'http://localhost:9090/api/state';
+let requestChart = null;
+let lastNodeCount = 0;
+
+async function refresh() {
+  try {
+    const r = await fetch(API);
+    const s = await r.json();
+
+    if (s.status === 'idle') {
+      document.getElementById('goal-line').textContent = 'No task running 鈥?execute agent-hub "your goal"';
+      document.getElementById('dot').className = 'status-dot dot-idle';
+      document.getElementById('poll-status').textContent = 'waiting for task鈥?;
+      return;
+    }
+
+    // Active state
+    document.getElementById('dot').className = s.errors && s.errors.length > 0 ? 'status-dot dot-err' : 'status-dot dot-ok';
+    document.getElementById('goal-line').textContent = s.goal || 'Running鈥?;
+    document.getElementById('poll-status').textContent = 'live';
+    document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+
+    const nodes = s.nodes || [];
+    const done = nodes.filter(n => n.status === 'done').length;
+    const errs = nodes.filter(n => n.status === 'error').length;
+    const p = s.pool || {};
+    const l = s.llm || {};
+
+    // KPI values
+    document.getElementById('kpi-nodes').textContent = nodes.length;
+    document.getElementById('kpi-nodes-sub').innerHTML =
+      '<span class="kpi-ok">' + done + ' done</span> 路 ' + errs + ' err';
+
+    const active = p.active || 0, size = p.size || 0;
+    document.getElementById('kpi-pool').textContent = active + '/' + size;
+    document.getElementById('kpi-pool-sub').textContent = 'peak queue: ' + (p.peak_queue || 0);
+
+    document.getElementById('kpi-dispatch').textContent = (p.dispatched || 0);
+    document.getElementById('kpi-dispatch-sub').innerHTML =
+      '<span class="kpi-ok">' + (p.completed || 0) + ' done</span> 路 <span class="kpi-err">' + (p.failed || 0) + ' failed</span>';
+
+    const tok = (l.total_tokens || 0).toLocaleString();
+    document.getElementById('kpi-tokens').textContent = tok;
+    document.getElementById('kpi-tokens-sub').textContent = (l.total_requests || 0) + ' requests';
+
+    // Worker load bars
+    const inFlight = p.in_flight || {};
+    let barsHTML = '';
+    for (const [name, count] of Object.entries(inFlight)) {
+      const pct = size > 0 ? Math.min(100, (count / size) * 200) : 0;
+      let barClass = 'bar-green';
+      if (pct > 80) barClass = 'bar-amber';
+      else if (pct > 40) barClass = 'bar-blue';
+      barsHTML += '<div class="worker-bar">' +
+        '<div class="worker-name">' + name + '<span>' + count + ' in-flight</span></div>' +
+        '<div class="bar-track"><div class="bar-fill ' + barClass + '" style="width:' + pct + '%"></div></div>' +
+        '</div>';
+    }
+    document.getElementById('worker-bars').innerHTML = barsHTML || '<div style="color:#94a3b8;font-size:13px">No workers registered</div>';
+
+    // Request chart
+    const ctx = document.getElementById('requestChart').getContext('2d');
+    if (requestChart) requestChart.destroy();
+    requestChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['宸茶皟搴?,'宸插畬鎴?,'澶辫触','鎺掗槦宄板€?],
+        datasets: [{
+          data: [p.dispatched||0, p.completed||0, p.failed||0, p.peak_queue||0],
+          backgroundColor: ['#6366f1','#22c55e','#ef4444','#f59e0b'],
+          borderRadius: 4
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+      }
+    });
+
+    // DAG 鈥?only redraw if nodes changed
+    if (nodes.length !== lastNodeCount) {
+      lastNodeCount = nodes.length;
+      let mermaidSrc = 'graph TD\n';
+      for (const n of nodes) {
+        let emoji = '';
+        if (n.status === 'done') emoji = ' 鉁?;
+        else if (n.status === 'error') emoji = ' 鉂?;
+        mermaidSrc += '  ' + n.id + '["' + n.id + '\\n(' + (n.agent||'?') + ')' + emoji + '"]\n';
+      }
+      for (const n of nodes) {
+        for (const dep of (n.depends_on || [])) {
+          mermaidSrc += '  ' + dep + ' --> ' + n.id + '\n';
+        }
+      }
+      document.getElementById('dag-mermaid').textContent = mermaidSrc;
+      try { await mermaid.run({ querySelector: '.mermaid' }); } catch(e) {}
+    }
+
+    // Session tree
+    if (s.session_tree) {
+      document.getElementById('tree-box').textContent = s.session_tree +
+        '\n\nSnapshots: ' + (s.snapshot_count || 0) + ' (tagged \'smart\' = forkable peak-intelligence)';
+    }
+
+  } catch (e) {
+    document.getElementById('dot').className = 'status-dot dot-idle';
+    document.getElementById('poll-status').textContent = 'disconnected';
+    document.getElementById('goal-line').textContent = 'Monitor server not reachable 鈥?start agent-hub with --serve :9090';
+  }
+}
+
+refresh();
+setInterval(refresh, 3000);
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString();
+}, 1000);
+</script>
+</body>
+</html>

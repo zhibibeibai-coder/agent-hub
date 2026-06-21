@@ -1,0 +1,36 @@
+# Build outputs
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+
+# Release/package artifacts
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.sha256
+*.package-report.json
+*.package-report.md
+
+# Local runtime state
+.env
+.tmp/
+tmp/
+outputs/
+memory-stores/
+review_tmp/
+
+# Go local caches
+.gocache/
+.gomodcache/
+vendor/
+
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

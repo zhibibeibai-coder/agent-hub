@@ -1,0 +1,83 @@
+name: "science-paper"
+
+stages:
+  - name: align
+    description: "Align the paper goal, scope, and methodology."
+    agent_role: "researcher"
+    max_retries: 1
+    gate:
+      type: none
+
+  - name: research
+    description: "Run related-work, methodology, and benchmark research."
+    agent_role: "researcher"
+    max_retries: 2
+    gate:
+      type: auto_review
+      threshold: 70
+      criteria:
+        - "Covers at least five relevant sources."
+        - "Each research branch includes concrete evidence."
+        - "Open questions and evidence gaps are explicit."
+      prompt: |
+        Review the research packet for source quality, coverage, and missing evidence.
+
+  - name: experiment
+    description: "Design reproducible experiments and runnable code."
+    agent_role: "experimenter"
+    max_retries: 3
+    gate:
+      type: auto_review
+      threshold: 75
+      criteria:
+        - "Experiment design answers the paper hypothesis."
+        - "Code and dependencies are reproducible."
+        - "Metrics and statistical methods are appropriate."
+      prompt: |
+        Review the experiment design for reproducibility, statistical validity, and failure modes.
+
+  - name: write
+    description: "Write the complete academic paper."
+    agent_role: "writer"
+    max_retries: 5
+    gate:
+      type: auto_review
+      threshold: 80
+      criteria:
+        - "Paper structure is complete."
+        - "Claims are backed by evidence."
+        - "Figures, tables, and references are aligned with the text."
+      prompt: |
+        You are a research credibility reviewer. Score the paper with this 35 point credibility rubric:
+        Source Coverage, Contract Completeness, Experiment Reproducibility, Statistical Validity,
+        Evidence Alignment, Failure Honesty, Paper Structure.
+        Each category is scored 1-5.
+        End with: OVERALL SCORE: X/35, VERDICT: ACCEPT/REVISE/REJECT.
+
+  - name: ppt
+    description: "Create a presentation from the paper."
+    agent_role: "synthesizer"
+    max_retries: 2
+    gate:
+      type: auto_review
+      threshold: 70
+      criteria:
+        - "Slides follow the paper's argument."
+        - "Key figures and evidence are included."
+        - "The deck fits a 20 minute academic talk."
+      prompt: |
+        Review the presentation for structure, evidence density, and talk flow.
+
+  - name: polish
+    description: "Apply review feedback and run final acceptance."
+    agent_role: "paper_reviewer"
+    max_retries: 5
+    gate:
+      type: auto_review
+      threshold: 85
+      criteria:
+        - "All review feedback has been addressed."
+        - "The paper is ready for submission-level review."
+        - "Formatting and references are consistent."
+      prompt: |
+        Act as a journal editor. Verify that review comments were addressed and the final paper is coherent.

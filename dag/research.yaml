@@ -1,0 +1,68 @@
+# Sample DAG: Deep Research Workflow
+# 3 parallel researcher agents 鈫?1 synthesizer 鈫?final report
+#
+# This is what the Coordinator generates dynamically.
+# You can also run pre-defined DAGs directly:
+#   go run ./cmd/hub/ --dag dag/research.yaml
+
+name: "Deep Research"
+
+nodes:
+  - id: research_0
+    task:
+      id: research_0
+      goal: "Research sub-topic: Architecture comparison"
+      input: "Compare the architectures of LangGraph, AutoGen, and CrewAI."
+      agent:
+        name: "Researcher"
+        role: "researcher"
+        system_prompt: "You are a thorough research agent. Provide detailed findings with citations."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: research_1
+    task:
+      id: research_1
+      goal: "Research sub-topic: Performance benchmarks"
+      input: "Find performance benchmarks comparing multi-agent communication protocols."
+      agent:
+        name: "Researcher"
+        role: "researcher"
+        system_prompt: "You are a thorough research agent. Provide detailed findings with citations."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: research_2
+    task:
+      id: research_2
+      goal: "Research sub-topic: Production deployment patterns"
+      input: "Research real-world production deployment patterns for multi-agent systems."
+      agent:
+        name: "Researcher"
+        role: "researcher"
+        system_prompt: "You are a thorough research agent. Provide detailed findings with citations."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: synthesize
+    task:
+      id: synthesize
+      goal: "Synthesize research into final report"
+      input: ""
+      agent:
+        name: "Synthesizer"
+        role: "synthesizer"
+        system_prompt: "You are a master synthesis agent. Combine research findings into a professional report."
+        max_retries: 1
+    depends_on:
+      - research_0
+      - research_1
+      - research_2
+
+edges:
+  - from: research_0
+    to: synthesize
+  - from: research_1
+    to: synthesize
+  - from: research_2
+    to: synthesize

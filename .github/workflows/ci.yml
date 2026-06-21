@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+
+      - name: Product framework gate
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-framework.ps1
+
+      - name: Code size gate
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-code-size.ps1
+
+      - name: Push preflight self-test
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-push-ready.ps1 -SelfTest
+
+      - name: Open-source release gate
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-open-source-release.ps1
+
+      - name: Go test
+        shell: pwsh
+        run: |
+          $env:GOCACHE = Join-Path $PWD ".gocache"
+          $env:GOMODCACHE = Join-Path $PWD ".gomodcache"
+          go test -count=1 ./...

@@ -1,0 +1,411 @@
+# 杞欢鐮斿彂 DAG 鈥?涓?agent-hub 澧炲姞 --watch 妯″紡
+# 16 鑺傜偣锛歱lanner 鈫?task_split 鈫?3脳coder 鈫?3脳reviewer 鈫?3脳tester 鈫?integrator 鈫?final_review 鈫?summarize
+#
+# 浣跨敤: agent-hub run pipelines/software-watch-feature.yaml
+
+name: "software-watch-feature"
+
+nodes:
+  # 鈹€鈹€鈹€ Phase 1: 涓婁笅鏂囩悊瑙?鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+  - id: repo_scan
+    task:
+      id: repo_scan
+      goal: "Scan the agent-hub project structure"
+      input: |
+        鎵弿 E:\claude skill\agent-hub 椤圭洰銆傝緭鍑猴細
+        1. 瀹屾暣鐩綍鏍戯紙鍙垪 .go 鍜?.yaml 鏂囦欢锛?        2. 鍏抽敭鐜版湁缁勪欢锛欳LI 鍏ュ彛鍦ㄥ摢閲屻€乫lag 娉ㄥ唽鏂瑰紡銆乸ipeline 鍔犺浇鏂瑰紡
+        3. 鍙鐢ㄧ殑妯″紡鍜屾帴鍙ｏ紙姣斿 Worker/Coordinator/Pool 鐨勬敞鍐屾柟寮忥級
+        4. 椤圭洰 go.mod 鐨?module path
+      agent:
+        name: "RepoScanner"
+        role: "researcher"
+        system_prompt: "You are a codebase analyst. Read the project structure and output a precise summary of the architecture, key files, and patterns. Focus on CLI entry, flag registration, and pipeline loading."
+        tools: ["read_file"]
+        max_retries: 2
+
+  - id: plan
+    task:
+      id: plan
+      goal: "Plan the --watch mode implementation"
+      input: ""
+      agent:
+        name: "Planner"
+        role: "researcher"
+        system_prompt: |
+          You are a software architect. Given the repo scan results, produce an implementation plan for adding a `--watch` mode to agent-hub.
+
+          The feature should:
+          - Accept --watch <directory> flag on the `run` command
+          - Watch the directory for file changes with 500ms debounce
+          - On change, trigger a pipeline run (from pipelines/software-watch-feature.yaml or user-specified)
+
+          Output:
+          1. The specific files that need to be created and modified
+          2. The interfaces between components
+          3. The acceptance criteria
+        max_retries: 2
+    depends_on:
+      - repo_scan
+
+  - id: task_split
+    task:
+      id: task_split
+      goal: "Split the work into three parallel coding tasks"
+      input: ""
+      agent:
+        name: "TaskSplitter"
+        role: "researcher"
+        system_prompt: |
+          You are a task breakdown specialist. Given an implementation plan, split it into 3 independent coding tasks that can be done in parallel by different developers.
+
+          Task A: CLI entry 鈥?cmd/hub/watch_cmd.go, minimal changes to cmd/hub/main.go for flag registration.
+          Task B: File watcher 鈥?internal/watcher/watcher.go, debounce, event channel, context-based shutdown.
+          Task C: Watch runner 鈥?internal/watchrunner/runner.go, bridges watcher events to pipeline RunDAG.
+
+          Rules for the split:
+          - Each task OWNS specific files. No two tasks write the same file.
+          - A may minimally modify main.go for flag registration (import + add --watch flag).
+          - C depends on B's interface (watcher.Event, watcher.Watch). C does not touch B's files.
+          - C does NOT touch main.go. CLI鈫抮unner wiring belongs to A.
+
+          For each task output: task-id, goal, owns_files, may_touch, must_not_touch, acceptance criteria, required_context_files.
+        max_retries: 2
+    depends_on:
+      - plan
+
+  # 鈹€鈹€鈹€ Phase 2: 骞惰缂栫爜 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+  - id: code_watcher
+    worktree:
+      enabled: true
+      base_ref: main
+      branch: agent-hub/software-watch/code-watcher
+      verification_commands:
+        - powershell -NoProfile -Command "$env:GOCACHE='E:\claude skill\agent-hub\.gocache'; $env:GOMODCACHE='E:\claude skill\agent-hub\.gomodcache'; & 'E:\go\bin\go.exe' test -count=1 ./internal/watcher ./..."
+      auto_merge: true
+      cleanup: true
+    task:
+      id: code_watcher
+      goal: "Implement the internal/watcher package"
+      input: ""
+      agent:
+        name: "Coder"
+        role: "coder"
+        system_prompt: |
+          Write the file watcher package. Follow the existing project code style.
+
+          Package: internal/watcher
+
+          Interface:
+          ```go
+          type Event struct { Path string; Op string }
+          type Options struct { Root string; Debounce time.Duration; Ignore []string }
+          func Watch(ctx context.Context, opts Options) (<-chan Event, error)
+          ```
+
+          Behavior:
+          - Uses fsnotify (add to go.mod: github.com/fsnotify/fsnotify)
+          - Debounce: coalesce rapid changes within Debounce window into one event
+          - Ignore: skip paths matching any glob in Ignore
+          - Context cancellation 鈫?closes the event channel and returns
+          - Errors are logged, not sent to the event channel (best-effort watching)
+
+          Also create internal/watcher/watcher_test.go with a basic test.
+        tools: ["write_file", "read_file"]
+        max_retries: 3
+
+  - id: code_runner
+    worktree:
+      enabled: true
+      base_ref: main
+      branch: agent-hub/software-watch/code-runner
+      verification_commands:
+        - powershell -NoProfile -Command "$env:GOCACHE='E:\claude skill\agent-hub\.gocache'; $env:GOMODCACHE='E:\claude skill\agent-hub\.gomodcache'; & 'E:\go\bin\go.exe' test -count=1 ./internal/watchrunner ./..."
+      auto_merge: true
+      cleanup: true
+    task:
+      id: code_runner
+      goal: "Implement the internal/watchrunner package"
+      input: ""
+      agent:
+        name: "Coder"
+        role: "coder"
+        system_prompt: |
+          Write the watch runner package that connects watcher events to pipeline execution.
+
+          Package: internal/watchrunner
+
+          Interface:
+          ```go
+          type Runner struct { ... }
+          func NewRunner(hub *orchestrator.Hub) *Runner
+          func (r *Runner) Run(ctx context.Context, watcherOpts watcher.Options, pipelinePath string) error
+          ```
+
+          Behavior:
+          - On watcher event, checks if a pipeline run is already in progress (mutex lock prevents concurrent runs)
+          - If idle 鈫?loads pipeline YAML 鈫?calls hub.RunDAG() 鈫?logs result
+          - If busy 鈫?queues one pending re-run (debounce across pipeline execution)
+          - On pipeline completion, if a re-run is pending, runs it once more
+
+          Does NOT touch cmd/hub/main.go or cmd/hub/watch_cmd.go.
+          Does NOT modify watcher package.
+        tools: ["write_file", "read_file"]
+        max_retries: 3
+
+  - id: code_cli
+    worktree:
+      enabled: true
+      base_ref: main
+      branch: agent-hub/software-watch/code-cli
+      verification_commands:
+        - powershell -NoProfile -Command "$env:GOCACHE='E:\claude skill\agent-hub\.gocache'; $env:GOMODCACHE='E:\claude skill\agent-hub\.gomodcache'; & 'E:\go\bin\go.exe' test -count=1 ./cmd/hub ./..."
+      auto_merge: true
+      cleanup: true
+    task:
+      id: code_cli
+      goal: "Implement the --watch CLI entrypoint"
+      input: ""
+      agent:
+        name: "Coder"
+        role: "coder"
+        system_prompt: |
+          Create cmd/hub/watch_cmd.go and wire --watch into existing main.go.
+
+          New file: cmd/hub/watch_cmd.go
+          - Exports a function: func runWatchMode(watchDir, pipelinePath string, hub orchestrator.Hub)
+          - Uses watcher.Watch() + watchrunner.Runner.Run() to start watching
+
+          Modify: cmd/hub/main.go
+          - Add flags: --watch <path>, --debounce 500ms
+          - In the main switch, if --watch is set, call runWatchMode() instead of the normal single-run path
+          - Import: internal/watcher, internal/watchrunner
+
+          Important: this task OWNS the flag definitions for --watch and --debounce. Task C does NOT touch main.go.
+          Only minimal changes to main.go 鈥?add the flag+switch, don't restructure existing code.
+        tools: ["write_file", "read_file", "edit_file"]
+        max_retries: 3
+
+  # 鈹€鈹€鈹€ Phase 3: 骞惰 Review 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+  - id: review_watcher
+    task:
+      id: review_watcher
+      goal: "Review the watcher package"
+      input: ""
+      agent:
+        name: "Reviewer"
+        role: "reviewer"
+        system_prompt: |
+          Review the patch for internal/watcher/. Check:
+          1. Does it satisfy: file watching, debounce, ignore, context shutdown?
+          2. Is the logic correct 鈥?no race conditions, proper channel closing?
+          3. Is the scope OK 鈥?touches only internal/watcher/*?
+          Output: APPROVE | REVISE | REJECT with specific required_changes.
+        tools: ["read_file"]
+        max_retries: 2
+    depends_on:
+      - code_watcher
+
+  - id: review_runner
+    task:
+      id: review_runner
+      goal: "Review the watch runner package"
+      input: ""
+      agent:
+        name: "Reviewer"
+        role: "reviewer"
+        system_prompt: |
+          Review the patch for internal/watchrunner/. Check:
+          1. Does it connect watcher events to pipeline.RunDAG() correctly?
+          2. Is the busy/queuing logic race-free?
+          3. Scope: touches only internal/watchrunner/* and maybe a new pipeline YAML?
+          Output: APPROVE | REVISE | REJECT with specific required_changes.
+        tools: ["read_file"]
+        max_retries: 2
+    depends_on:
+      - code_runner
+
+  - id: review_cli
+    task:
+      id: review_cli
+      goal: "Review the CLI watch entrypoint"
+      input: ""
+      agent:
+        name: "Reviewer"
+        role: "reviewer"
+        system_prompt: |
+          Review the patch for cmd/hub/watch_cmd.go and the main.go diff. Check:
+          1. Does the --watch flag work? Correct directory validation?
+          2. Does it properly delegate to watchrunner.Runner?
+          3. Scope: cmd/hub/watch_cmd.go + minimal main.go diff. Does NOT touch watcher or runner internals.
+          Output: APPROVE | REVISE | REJECT with specific required_changes.
+        tools: ["read_file"]
+        max_retries: 2
+    depends_on:
+      - code_cli
+
+  # 鈹€鈹€鈹€ Phase 4: 骞惰娴嬭瘯 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+  - id: test_watcher
+    task:
+      id: test_watcher
+      goal: "Test the watcher package"
+      input: ""
+      agent:
+        name: "Tester"
+        role: "tester"
+        system_prompt: |
+          Run build and vet on the watcher package. Verify the package compiles.
+          Execute: go build ./internal/watcher/...
+          Execute: go vet ./internal/watcher/...
+          Output PASS or FAIL with full command output.
+        tools: ["execute_command"]
+        max_retries: 2
+    depends_on:
+      - review_watcher
+
+  - id: test_runner
+    task:
+      id: test_runner
+      goal: "Test the watch runner package"
+      input: ""
+      agent:
+        name: "Tester"
+        role: "tester"
+        system_prompt: |
+          Run build and vet on the runner package.
+          Execute: go build ./internal/watchrunner/...
+          Execute: go vet ./internal/watchrunner/...
+          Output PASS or FAIL with full command output.
+        tools: ["execute_command"]
+        max_retries: 2
+    depends_on:
+      - review_runner
+
+  - id: test_cli
+    task:
+      id: test_cli
+      goal: "Test the full build"
+      input: ""
+      agent:
+        name: "Tester"
+        role: "tester"
+        system_prompt: |
+          Full project build + vet to confirm all patches integrate cleanly.
+          Execute: go build ./...
+          Execute: go vet ./...
+          If watcher/runner packages exist, also verify their tests pass.
+          Output PASS or FAIL with full command output.
+        tools: ["execute_command"]
+        max_retries: 2
+    depends_on:
+      - review_cli
+
+  # 鈹€鈹€鈹€ Phase 5: 闆嗘垚 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
+  - id: integrate
+    task:
+      id: integrate
+      goal: "Integrate all approved patches"
+      input: ""
+      agent:
+        name: "Integrator"
+        role: "synthesizer"
+        system_prompt: |
+          Review all three approved patches and confirm:
+          1. All patches are approved by their reviewers
+          2. All patches pass their tester gates
+          3. No file conflicts between patches
+          4. The combined changes form a complete --watch feature
+
+          Output: integration summary listing what files changed across all three patches.
+          If any conflict: report it and request Coordinator intervention.
+        tools: ["read_file"]
+        max_retries: 2
+    depends_on:
+      - test_watcher
+      - test_runner
+      - test_cli
+
+  - id: final_review
+    task:
+      id: final_review
+      goal: "Run final acceptance"
+      input: ""
+      agent:
+        name: "FinalReviewer"
+        role: "reviewer"
+        system_prompt: |
+          Final acceptance review of the complete --watch feature.
+          Check:
+          1. All sub-tasks completed and reviewed
+          2. Full project builds cleanly
+          3. The feature meets the original requirements
+          4. No regression in existing functionality
+
+          Output: FINAL APPROVE or issues list.
+        tools: ["read_file", "execute_command"]
+        max_retries: 2
+    depends_on:
+      - integrate
+
+  - id: summarize
+    task:
+      id: summarize
+      goal: "Generate the change summary"
+      input: ""
+      agent:
+        name: "DocWriter"
+        role: "synthesizer"
+        system_prompt: |
+          Produce a concise summary of what was built, including:
+          1. Files created and modified
+          2. Key design decisions
+          3. How to use the new --watch feature
+          4. Known limitations
+
+          Format as a CHANGELOG entry and usage documentation.
+        max_retries: 2
+    depends_on:
+      - final_review
+
+edges:
+  # Phase 1 flow
+  - from: repo_scan
+    to: plan
+  - from: plan
+    to: task_split
+
+  # Phase 2: parallel coding
+  - from: task_split
+    to: code_watcher
+  - from: task_split
+    to: code_runner
+  - from: task_split
+    to: code_cli
+
+  # Phase 3: parallel review
+  - from: code_watcher
+    to: review_watcher
+  - from: code_runner
+    to: review_runner
+  - from: code_cli
+    to: review_cli
+
+  # Phase 4: parallel test
+  - from: review_watcher
+    to: test_watcher
+  - from: review_runner
+    to: test_runner
+  - from: review_cli
+    to: test_cli
+
+  # Phase 5: integration
+  - from: test_watcher
+    to: integrate
+  - from: test_runner
+    to: integrate
+  - from: test_cli
+    to: integrate
+
+  - from: integrate
+    to: final_review
+  - from: final_review
+    to: summarize

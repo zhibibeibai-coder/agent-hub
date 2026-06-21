@@ -1,0 +1,18 @@
+# Agent Hub 鈥?瀹氭椂浠诲姟閰嶇疆
+# 铚傜兢鑷姩鎵ц鐨勭爺绌朵换鍔?
+tasks:
+  # 姣忓ぉ鏃╀笂 8:00锛欰I 琛屼笟鏃ユ姤
+  - name: ai-daily-briefing
+    cron: "0 8 * * *"
+    goal: "鎬荤粨鏈€杩?24 灏忔椂 AI 琛屼笟鏈€閲嶈鐨?5 鏉℃柊闂诲姩鎬侊紝鎸夐噸瑕佹€ф帓搴忥紝姣忔潯 200 瀛椾互鍐呮憳瑕?
+    enabled: true
+
+  # 姣忓懆涓€涓婂崍 9:00锛氭妧鏈秼鍔垮懆鎶?  - name: weekly-tech-trends
+    cron: "0 9 * * 1"
+    goal: "鍒嗘瀽鏈懆鏈€閲嶈鐨勬妧鏈秼鍔匡紝娑电洊 AI Agent 妗嗘灦銆佸井鏈嶅姟鏋舵瀯銆佸紑婧愰」鐩姩鎬佷笁涓柟鍚戯紝浜у嚭涓€浠芥妧鏈秼鍔垮懆鎶?
+    enabled: true
+
+  # 姣?6 灏忔椂锛歁iMo 棰濆害鐘舵€佹鏌?  - name: quota-health-check
+    cron: "0 */6 * * *"
+    goal: "妫€鏌ュ綋鍓?LLM API 鐢ㄩ噺鎯呭喌锛屾姤鍛婂洓绉嶆ā鍨嬶紙MiMo/DeepSeek/Claude/GPT锛夌殑鍓╀綑棰濆害鍜屼娇鐢ㄥ缓璁?
+    enabled: false  # 鏆傛椂鍏抽棴鈥斺€旂瓑棰濆害鐩戞帶鎺ュ叆鍚庡啀寮€

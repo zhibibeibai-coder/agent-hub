@@ -1,0 +1,61 @@
+name: "three-way-research"
+
+nodes:
+  - id: research_related_work
+    task:
+      id: research_related_work
+      goal: "Research related work"
+      input: ""
+      agent:
+        name: "RelatedWorkResearcher"
+        role: "researcher"
+        system_prompt: "Find relevant prior work, claims, and evidence gaps."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: research_methodology
+    task:
+      id: research_methodology
+      goal: "Research methodology"
+      input: ""
+      agent:
+        name: "MethodologyResearcher"
+        role: "researcher"
+        system_prompt: "Identify methods, evaluation designs, and assumptions."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: research_benchmarks
+    task:
+      id: research_benchmarks
+      goal: "Research benchmarks"
+      input: ""
+      agent:
+        name: "BenchmarkResearcher"
+        role: "researcher"
+        system_prompt: "Collect benchmarks, baselines, metrics, and limitations."
+        tools: ["web_search", "web_fetch"]
+        max_retries: 2
+
+  - id: synthesize
+    task:
+      id: synthesize
+      goal: "Synthesize the research findings"
+      input: ""
+      agent:
+        name: "Synthesizer"
+        role: "synthesizer"
+        system_prompt: "Combine the three research branches into a concise evidence-backed report."
+        max_retries: 1
+    depends_on:
+      - research_related_work
+      - research_methodology
+      - research_benchmarks
+
+edges:
+  - from: research_related_work
+    to: synthesize
+  - from: research_methodology
+    to: synthesize
+  - from: research_benchmarks
+    to: synthesize
